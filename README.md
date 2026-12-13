@@ -1,78 +1,322 @@
-# CATYA-8 v1.0 — DEBUG + assembler
+# CATYA-8
 
-Top entity: `catya8_nexys`
+**CATYA-8** é um microcontrolador educacional de 8 bits desenvolvido para o ensino de arquitetura de computadores, sistemas embarcados, descrição de hardware e programação em baixo nível.
 
-## PROGRAM
-- LED14 = PROGRAM
-- SW7..0 = byte a gravar
-- BTNC = grava + auto-incrementa
-- BTNU/BTND = navega
-- display: `AA _ MM _ DD`
-  - AA = endereco
-  - MM = byte ja gravado
-  - DD = byte nos switches
+O projeto foi pensado para permitir que o estudante trabalhe inicialmente com a CATYA-8 como um microcontrolador, utilizando sua documentação técnica para compreender registradores, mapa de memória, periféricos e conjunto de instruções. Posteriormente, a implementação em VHDL pode ser estudada para relacionar esses conceitos à arquitetura interna do hardware.
 
-## RUN
-- LED15 = RUN
-- CPU roda continuamente
-- 4 displays da direita = periferico de display
+A arquitetura da CATYA-8 é inspirada em processadores educacionais simples, como o processador Hack do projeto Nand2Tetris, mas utiliza uma linguagem Assembly mais próxima da encontrada em microcontroladores convencionais.
 
-## DEBUG
-A partir de RUN, pressione BTNC.
-- LED12 = DEBUG
-- LED13 = Z
-- BTNC = STEP
-- BTNR = RUN
-- BTNL = PROGRAM
-- display: `AA DD PP II`
-  - A, D, PC e IR
-- `LDI A,imm8` conta como uma instrucao: um STEP avanca PC em 2.
+## Arquitetura
 
-## Assembler
-`python tools/catya-asm.py examples/switch_display.asm -o program`
+A CATYA-8 possui arquitetura Harvard, com memórias de programa e de dados separadas.
 
-Saidas:
-- `.bin`: futuro loader UART da FPGA
-- `.hex`: bytes hex
-- `.lst`: listing
-- `.txt`: tabela Addr/Byte para programacao manual
+Características principais:
 
+- caminho de dados de 8 bits;
+- memória de programa de 256 × 8 bits;
+- espaço de endereçamento de dados de 256 bytes;
+- contador de programa (`PC`) de 8 bits;
+- registradores `A` e `D` de 8 bits;
+- flag de zero (`Z`);
+- periféricos mapeados em memória;
+- instruções de 1 ou 2 bytes;
+- implementação em VHDL;
+- suporte à execução, programação e depuração na FPGA.
 
-## Periferico de LEDs
-
-Os LEDs nao possuem dupla funcao.
+O estado visível ao programador é composto por:
 
 ```text
-LED13..0   = periferico de saida da CATYA-8
-LED15..14  = indicador de modo
+A   registrador de endereço/dados
+D   registrador principal de dados
+PC  contador de programa
+Z   flag de zero
 ```
 
-Indicacao de modo:
+O símbolo `M` utilizado na descrição da arquitetura representa o conteúdo da posição de memória apontada por `A`:
 
 ```text
-LED15 LED14
-  0     1   PROGRAM
-  1     0   RUN
-  1     1   DEBUG
+M = MEM[A]
 ```
 
-Mapa de memoria:
+Na linguagem Assembly da CATYA-8, esse acesso é representado por `[A]`.
+
+## Organização do sistema
+
+A implementação da CATYA-8 pode ser vista como:
 
 ```text
-D2 LED_LO   R/W   LED7..0
-D3 LED_HI   R/W   bits 5..0 -> LED13..8
-                     bits 7..6 reservados, leitura = 0
+CATYA-8 Microcontroller
+│
+├── CPU
+│   ├── ALU
+│   ├── registrador A
+│   ├── registrador D
+│   ├── PC
+│   └── flag Z
+│
+├── Program Memory
+│
+├── Data Memory
+│
+└── Memory-Mapped Peripherals
+    ├── Switch Interface
+    ├── LED Interface
+    └── 7-Segment Display Interface
 ```
 
-O estado de `LED13..0` e preservado e exibido em PROGRAM, RUN e DEBUG.
+Os periféricos fazem parte do espaço de endereçamento de dados. Portanto, as mesmas instruções utilizadas para acessar memória são utilizadas para acessar entradas e saídas.
 
-Exemplo:
+Por exemplo:
+
+```asm
+LDI A, SWITCH_LO
+LD  D, [A]
+```
+
+A primeira instrução carrega em `A` o endereço do periférico `SWITCH_LO`. A segunda lê o valor disponível nesse endereço para o registrador `D`.
+
+## Mapa de periféricos
+
+| Endereço | Nome | Acesso | Descrição |
+|---|---|---|---|
+| `0xC2` | `SWITCH_LO` | R | `SW7..SW0` |
+| `0xC3` | `SWITCH_HI` | R | `SW15..SW8` |
+| `0xD0` | `DISP_LO` | R/W | byte inferior do display |
+| `0xD1` | `DISP_HI` | R/W | byte superior do display |
+| `0xD2` | `LED_LO` | R/W | `LED7..LED0` |
+| `0xD3` | `LED_HI` | R/W | bits 5..0 → `LED13..LED8` |
+
+Os bits 7 e 6 de `LED_HI` são reservados e são lidos como zero.
+
+Na interface da Nexys A7, `LED13..LED0` são dedicados aos periféricos de saída da CATYA-8. `LED15` e `LED14` são reservados para indicar o modo de operação do sistema.
+
+## Conjunto de instruções
+
+A CATYA-8 possui um conjunto reduzido de instruções.
+
+### Controle e transferência
+
+```text
+NOP
+HALT
+
+LDI A, imm8
+
+LD  D, [A]
+ST  [A], D
+
+MOV D, A
+MOV A, D
+```
+
+### Aritméticas e lógicas
+
+```text
+ADD D, A
+ADD D, [A]
+
+SUB D, A
+SUB D, [A]
+
+AND D, A
+AND D, [A]
+
+OR  D, A
+OR  D, [A]
+
+XOR D, A
+XOR D, [A]
+
+INC D
+DEC D
+NOT D
+CLR D
+
+CMP D, A
+CMP D, [A]
+```
+
+### Desvios
+
+```text
+JMP A
+JZ  A
+JNZ A
+```
+
+O assembler aceita apenas instruções reais da arquitetura. Não são utilizadas pseudo-instruções. Dessa forma, cada instrução escrita no código-fonte corresponde diretamente a uma instrução executada pela CATYA-8.
+
+A instrução `LDI` possui dois bytes: um byte de opcode e um byte contendo o valor imediato.
+
+## Flag Z
+
+A CATYA-8 possui, na versão atual, uma única flag:
+
+```text
+Z = 1  quando o resultado da operação é zero
+Z = 0  caso contrário
+```
+
+As seguintes instruções alteram `Z`:
+
+```text
+ADD SUB AND OR XOR INC DEC NOT CLR CMP
+```
+
+As demais instruções preservam seu valor.
+
+Isso permite, por exemplo:
+
+```asm
+CMP D, A
+LDI A, igual
+JZ A
+```
+
+Como `LDI` não modifica `Z`, o resultado da comparação continua disponível para a instrução de desvio.
+
+## Exemplo
+
+O programa abaixo lê os switches e copia seus valores para os LEDs:
 
 ```asm
 loop:
-    LD D, SWITCH_LO
-    ST LED_LO, D
-    LD D, SWITCH_HI
-    ST LED_HI, D
-    JMP loop
+    LDI A, SWITCH_LO
+    LD  D, [A]
+
+    LDI A, LED_LO
+    ST  [A], D
+
+    LDI A, SWITCH_HI
+    LD  D, [A]
+
+    LDI A, LED_HI
+    ST  [A], D
+
+    LDI A, loop
+    JMP A
 ```
+
+O exemplo também demonstra o funcionamento do I/O mapeado em memória: `SWITCH_LO`, `SWITCH_HI`, `LED_LO` e `LED_HI` são endereços no espaço de dados da CATYA-8.
+
+## Modos de operação
+
+A implementação para a Nexys A7 possui três modos:
+
+| `LED15` | `LED14` | Modo |
+|---:|---:|---|
+| 0 | 1 | PROGRAM |
+| 1 | 0 | RUN |
+| 1 | 1 | DEBUG |
+
+### PROGRAM
+
+Permite inserir manualmente bytes na memória de programa utilizando os switches e botões da placa.
+
+O display apresenta:
+
+```text
+AA _ MM _ DD
+```
+
+onde:
+
+- `AA` — endereço selecionado;
+- `MM` — byte atualmente armazenado nesse endereço;
+- `DD` — byte presente em `SW7..SW0`.
+
+### RUN
+
+Executa continuamente o programa armazenado na memória de programa.
+
+Os registradores de display `DISP_HI` e `DISP_LO` controlam os quatro dígitos da direita do display de sete segmentos.
+
+Os LEDs `LED13..LED0` apresentam continuamente o estado dos periféricos `LED_HI` e `LED_LO`.
+
+### DEBUG
+
+Permite executar uma instrução por vez.
+
+O display apresenta:
+
+```text
+AA DD PP II
+```
+
+onde:
+
+- `AA` — registrador `A`;
+- `DD` — registrador `D`;
+- `PP` — contador de programa (`PC`);
+- `II` — byte da próxima instrução a ser executada.
+
+Uma instrução `LDI A, imm8`, embora ocupe dois bytes na memória, corresponde a uma única instrução e é executada em um único passo de depuração.
+
+## Assembler
+
+O assembler da CATYA-8 está localizado em:
+
+```text
+tools/catya-asm.py
+```
+
+Exemplo de uso:
+
+```bash
+python tools/catya-asm.py examples/switch_led.asm -o program
+```
+
+São produzidos arquivos para diferentes formas de utilização do programa, incluindo representação binária, hexadecimal, listagem e tabela para programação manual.
+
+Mais informações estão disponíveis em:
+
+```text
+README_ASSEMBLER.md
+```
+
+## Implementação em FPGA
+
+Os arquivos VHDL estão no diretório:
+
+```text
+hdl/
+```
+
+O projeto possui suporte ao simulador HDLBoard e à placa Nexys A7.
+
+Na simulação, o HDLBoard disponibiliza o sinal `CLOCK_500Hz`. Esse sinal não existe fisicamente na Nexys A7. Na implementação para a placa real, o clock de 100 MHz é utilizado e sinais de habilitação são gerados internamente.
+
+Mais informações estão disponíveis em:
+
+```text
+README_HW.md
+```
+
+## Estrutura do repositório
+
+```text
+CATYA-8/
+├── hdl/
+│   ├── catya8_core.vhd
+│   ├── catya8_nexys.vhd
+│   └── catya8_nexys_hw.vhd
+│
+├── tools/
+│   └── catya-asm.py
+│
+├── examples/
+│
+├── docs/
+│
+├── README.md
+├── README_ASSEMBLER.md
+└── README_HW.md
+```
+
+## Documentação
+
+A documentação técnica da CATYA-8 está sendo organizada no diretório `docs/`.
+
+Ela descreve a arquitetura do microcontrolador, modelo do programador, organização das memórias, mapa de periféricos, conjunto de instruções, codificação das instruções, modos de operação e exemplos de programação.
+
+A documentação deve ser considerada a especificação da arquitetura da CATYA-8. A implementação em VHDL realiza essa especificação em hardware.
