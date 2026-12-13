@@ -1,0 +1,10 @@
+00  10 C2     LDI A, SWITCH_LO
+02  C0        LD  D, [A]
+03  10 D2     LDI A, LED_LO
+05  A1        ST  [A], D
+06  10 C3     LDI A, SWITCH_HI
+08  C0        LD  D, [A]
+09  10 D3     LDI A, LED_HI
+0B  A1        ST  [A], D
+0C  10 00     LDI A, loop
+0E  20        JMP A
