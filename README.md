@@ -273,6 +273,284 @@ Mais informações estão disponíveis em:
 ```text
 README_ASSEMBLER.md
 ```
+## Testando a CATYA-8 no HDLBoard
+
+A CATYA-8 pode ser simulada no **HDLBoard** utilizando a placa virtual **Nexys A7**. A versão destinada ao simulador utiliza o sinal `CLOCK_500Hz` fornecido pelo próprio HDLBoard, permitindo executar o microcontrolador lentamente e acompanhar seu estado pela interface da placa.
+
+### 1. Arquivos necessários
+
+Para a simulação, utilize os arquivos VHDL disponíveis em `hdl/`:
+
+```text
+hdl/
+├── catya8_core.vhd
+└── catya8_nexys.vhd
+```
+
+O arquivo `catya8_core.vhd` contém a implementação do núcleo da CATYA-8, enquanto `catya8_nexys.vhd` implementa a interface com a Nexys A7 virtual.
+
+O arquivo `catya8_nexys_hw.vhd` é destinado à implementação na placa física e **não é necessário para a simulação no HDLBoard**.
+
+### 2. Criando o projeto no HDLBoard
+
+No HDLBoard:
+
+1. crie um novo projeto utilizando a placa **Nexys A7**;
+2. adicione `catya8_core.vhd`;
+3. adicione `catya8_nexys.vhd`;
+4. utilize `catya8_nexys` como entidade de topo;
+5. compile/inicie a simulação.
+
+A versão de simulação utiliza:
+
+```vhdl
+CLOCK_500Hz
+```
+
+Esse sinal é disponibilizado pelo HDLBoard exclusivamente para simulação. Portanto, é esperado que a ferramenta informe que `CLOCK_500Hz` não corresponde a um pino existente na Nexys A7 física.
+
+### 3. Escolhendo um programa
+
+Os programas de exemplo estão disponíveis em:
+
+```text
+examples/
+```
+
+Por exemplo:
+
+```text
+examples/switch_led.asm
+```
+
+O programa pode ser montado com:
+
+```bash
+python tools/catya-asm.py examples/switch_led.asm -o program
+```
+
+O assembler gera, entre outros arquivos:
+
+```text
+program.hex
+program.lst
+program.txt
+```
+
+Para a programação manual no HDLBoard, `program.txt` apresenta os bytes associados a cada endereço da memória de programa.
+
+Por exemplo, o programa `switch_led.asm` corresponde a:
+
+```text
+Endereço   Byte
+00         10
+01         C2
+02         C0
+03         10
+04         D2
+05         A1
+06         10
+07         C3
+08         C0
+09         10
+0A         D3
+0B         A1
+0C         10
+0D         00
+0E         20
+```
+
+### 4. Entrando no modo PROGRAM
+
+Pressione **BTNL** para colocar a CATYA-8 no modo `PROGRAM`.
+
+Nesse modo:
+
+```text
+LED15..14 = 01
+```
+
+O display apresenta:
+
+```text
+AA _ MM _ DD
+```
+
+onde:
+
+| Campo | Significado |
+|---|---|
+| `AA` | endereço selecionado da memória de programa |
+| `MM` | byte atualmente armazenado nesse endereço |
+| `DD` | byte presente em `SW7..SW0` |
+
+Os controles disponíveis são:
+
+| Controle | Função |
+|---|---|
+| `SW7..SW0` | define o byte a ser gravado |
+| `BTNC` | grava o byte e avança para o próximo endereço |
+| `BTNU` | incrementa o endereço sem gravar |
+| `BTND` | decrementa o endereço sem gravar |
+| `BTNL` | retorna ao modo PROGRAM e ao endereço `0x00` |
+| `BTNR` | inicia a execução em RUN e reinicia a CPU |
+
+### 5. Carregando o programa manualmente
+
+Para cada linha de `program.txt`:
+
+1. confira o endereço `AA` mostrado no display;
+2. configure `SW7..SW0` com o byte indicado;
+3. confira o valor em `DD`;
+4. pressione `BTNC`.
+
+Ao pressionar `BTNC`, o byte é gravado e o endereço é incrementado automaticamente.
+
+Por exemplo, para carregar:
+
+```text
+00  10
+01  C2
+02  C0
+```
+
+configure inicialmente:
+
+```text
+SW7..SW0 = 00010000
+             0x10
+```
+
+e pressione `BTNC`.
+
+Depois:
+
+```text
+SW7..SW0 = 11000010
+             0xC2
+```
+
+e pressione novamente `BTNC`.
+
+Por fim:
+
+```text
+SW7..SW0 = 11000000
+             0xC0
+```
+
+e pressione `BTNC`.
+
+Repita o procedimento até o último byte do programa.
+
+O campo `MM` permite conferir o conteúdo já armazenado em cada posição. `BTNU` e `BTND` podem ser utilizados para navegar pela memória sem alterar seu conteúdo.
+
+### 6. Executando o programa
+
+Depois de carregar todos os bytes, pressione **BTNR**.
+
+A CATYA-8 entra no modo `RUN`:
+
+```text
+LED15..14 = 10
+```
+
+e começa a executar o programa a partir do endereço `0x00`.
+
+No exemplo `switch_led.asm`, os switches são lidos através dos periféricos `SWITCH_LO` e `SWITCH_HI`, e seus valores são escritos em `LED_LO` e `LED_HI`.
+
+Assim, alterar os switches da placa deve alterar os LEDs correspondentes:
+
+```text
+SW7..SW0   → LED7..LED0
+SW13..SW8  → LED13..LED8
+```
+
+`LED15` e `LED14` não fazem parte desse periférico: eles continuam indicando o modo de operação.
+
+### 7. Executando passo a passo
+
+Também é possível acompanhar a execução de cada instrução.
+
+A partir de `RUN`, pressione **BTNC** para entrar no modo `DEBUG`.
+
+Nesse modo:
+
+```text
+LED15..14 = 11
+```
+
+e o display passa a apresentar:
+
+```text
+AA DD PP II
+```
+
+onde:
+
+| Campo | Significado |
+|---|---|
+| `AA` | conteúdo do registrador `A` |
+| `DD` | conteúdo do registrador `D` |
+| `PP` | conteúdo do `PC` |
+| `II` | byte da próxima instrução a ser executada |
+
+Pressione **BTNC** para executar um `STEP`.
+
+Cada `STEP` executa exatamente uma instrução da CATYA-8.
+
+Por exemplo, para:
+
+```asm
+LDI A, SWITCH_LO
+LD  D, [A]
+```
+
+o estado inicial pode ser:
+
+```text
+A=00  D=00  PC=00  IR=10
+```
+
+Após o primeiro `STEP`:
+
+```text
+A=C2  D=00  PC=02  IR=C0
+```
+
+A primeira instrução carregou o endereço de `SWITCH_LO` (`0xC2`) em `A`.
+
+Após o segundo `STEP`, supondo `SW7..SW0 = 0x7F`:
+
+```text
+A=C2  D=7F  PC=03  IR=10
+```
+
+A instrução `LD D,[A]` leu então o periférico localizado em `0xC2` e colocou seu valor em `D`.
+
+Esse modo permite acompanhar diretamente a relação entre o programa Assembly, os bytes armazenados na memória e as alterações no estado interno do microcontrolador.
+
+### 8. Retornando aos outros modos
+
+Durante a depuração:
+
+```text
+BTNC → executa a próxima instrução
+BTNR → retorna para RUN
+BTNL → retorna para PROGRAM
+```
+
+O estado dos LEDs de modo permite identificar rapidamente o estado atual:
+
+```text
+LED15 LED14
+
+  0     1    PROGRAM
+  1     0    RUN
+  1     1    DEBUG
+```
+
+> **Nota:** `CLOCK_500Hz` é um recurso do simulador HDLBoard. Para utilizar a CATYA-8 em uma Nexys A7 física, utilize a implementação específica para hardware (`catya8_nexys_hw.vhd`), baseada no clock `CLK100MHZ`.
 
 ## Implementação em FPGA
 
