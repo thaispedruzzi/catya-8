@@ -320,3 +320,22 @@ A documentação técnica da CATYA-8 está sendo organizada no diretório `docs/
 Ela descreve a arquitetura do microcontrolador, modelo do programador, organização das memórias, mapa de periféricos, conjunto de instruções, codificação das instruções, modos de operação e exemplos de programação.
 
 A documentação deve ser considerada a especificação da arquitetura da CATYA-8. A implementação em VHDL realiza essa especificação em hardware.
+
+## Uso de Inteligência Artificial
+
+Ferramentas de Inteligência Artificial generativa foram utilizadas como apoio durante o desenvolvimento da CATYA-8, principalmente para discussão e revisão de decisões de arquitetura, auxílio na implementação e revisão de código VHDL, desenvolvimento das ferramentas de software, organização da documentação e elaboração de exemplos.
+
+As decisões de projeto, especificação da arquitetura, validação do funcionamento e revisão dos artefatos produzidos permaneceram sob responsabilidade da autora do projeto.
+
+Conteúdo gerado ou modificado com auxílio de IA foi revisado antes de sua incorporação ao repositório.
+
+## Licença
+
+O código-fonte da CATYA-8, incluindo a implementação em VHDL, o assembler e
+as demais ferramentas de software, é disponibilizado sob a licença **MIT**.
+
+A documentação, diagramas, exemplos didáticos e demais materiais do projeto
+são disponibilizados sob a licença **Creative Commons
+Atribuição-CompartilhaIgual 4.0 Internacional (CC BY-SA 4.0)**.
+
+Consulte os arquivos de licença do repositório para os termos completos.
